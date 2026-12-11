@@ -1,0 +1,38 @@
+# Secrets & environment files (wildcards before negations so examples stay tracked)
+.env
+.env.*
+frontend/.env
+frontend/.env.*
+!.env.example
+!frontend/.env.example
+
+# Python & test caches
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.egg-info/
+*.egg
+
+# Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# Compliance & local workspace files
+*.pdf
+_local_notes/
+.agents/
+
+# OS / editor clutter
+.DS_Store
+*.log
