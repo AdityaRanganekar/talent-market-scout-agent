@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.agents
+_local_notes
+frontend
+tests
+samples
+*.pdf
+*.log

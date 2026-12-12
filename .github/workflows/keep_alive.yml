@@ -1,0 +1,31 @@
+name: Render Free Tier Keep-Alive Ping
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    env:
+      RENDER_API_URL: ${{ secrets.RENDER_API_URL || vars.RENDER_API_URL }}
+    steps:
+      - name: Ping Render /health endpoint
+        run: |
+          if [ -z "$RENDER_API_URL" ]; then
+            echo "Notice: RENDER_API_URL secret/variable is not configured yet; skipping keep-alive ping."
+            exit 0
+          fi
+
+          URL="${RENDER_API_URL%/}/health"
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 35 "$URL" || true)
+          echo "HTTP status code: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "Success: Render backend is warm and active."
+          else
+            echo "Notice: Endpoint returned HTTP $HTTP_CODE or timed out. Triggered wake-up request."
+          fi
+
+          exit 0

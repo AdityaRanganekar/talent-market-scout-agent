@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: talent-market-scout-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: JOBDATALAKE_API_KEY
+        sync: false
+      - key: RAPIDAPI_KEY
+        sync: false
+      - key: PRIMARY_LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: FALLBACK_LLM_MODEL
+        value: gemini-3.1-flash-lite
+      - key: FRONTEND_URL
+        sync: false
