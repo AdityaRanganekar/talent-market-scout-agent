@@ -1,1 +1,1 @@
-"""External API tool wrappers (Adzuna job search)."""
+"""External API tool wrappers (JobDataLake primary, JSearch fallback)."""

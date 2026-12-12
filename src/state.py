@@ -22,7 +22,7 @@ class ScoutState(TypedDict, total=False):
     raw_request: str  # Original natural-language hiring request from user
     role: str  # Normalized target job title
     location: str  # Target city, region, or country label
-    country_code: str  # Lowercase 2-letter Adzuna country code (e.g., "us", "in")
+    country_code: str  # Lowercase 2-letter ISO country code (e.g., "us", "in")
     seniority: Optional[str]  # Optional seniority filter (e.g., "Senior", "Mid-level")
     work_mode: Optional[str]  # Optional work mode filter (e.g., "Remote", "Hybrid")
     currency: str  # Resolved 3-letter reporting currency code (e.g., "USD", "INR")
@@ -34,13 +34,13 @@ class ScoutState(TypedDict, total=False):
     clarifying_questions: list[str]  # 1-3 focused questions shown at HITL interrupt
     clarification_answers: Optional[str]  # Raw user reply resumed via Command(resume=...)
     require_plan_approval: bool  # Whether to pause for HITL search plan approval
-    plan_approved: bool  # Outcome of plan-review interrupt before fetching Adzuna
+    plan_approved: bool  # Outcome of plan-review interrupt before fetching jobs
 
     # 3. Search & Retry Loop
-    search_plan: dict[str, Any]  # Serialized SearchPlan driving Adzuna queries
+    search_plan: dict[str, Any]  # Serialized SearchPlan driving jobs API queries
     retry_count: int  # Number of query-broadening retries executed so far
     broaden_history: list[str]  # Human-readable log of query adjustments per retry
-    raw_postings: list[dict[str, Any]]  # Normalized job postings returned by Adzuna
+    raw_postings: list[dict[str, Any]]  # Normalized job postings returned by jobs API
     api_errors: list[str]  # Explicit list replacement for API error messages
 
     # 4. Parallel Batch Fan-In

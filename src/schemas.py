@@ -14,7 +14,7 @@ class IntakeExtraction(BaseModel):
     location: str = Field(..., description="Target city, region, or country for hiring.")
     country_code: str = Field(
         default="us",
-        description="Lowercase 2-letter Adzuna country code (e.g. 'us', 'in', 'gb').",
+        description="Lowercase 2-letter ISO country code (e.g. 'us', 'in', 'gb').",
     )
     seniority: Optional[str] = Field(
         default=None,
@@ -41,7 +41,7 @@ class ClarityAssessment(BaseModel):
     location: str = Field(..., description="Normalized or provisional target location.")
     country_code: str = Field(
         ...,
-        description="Lowercase 2-letter Adzuna country code inferred from location.",
+        description="Lowercase 2-letter ISO country code inferred from location.",
     )
     seniority: Optional[str] = Field(
         default=None,
@@ -82,7 +82,7 @@ class ClarificationResolution(BaseModel):
     location: str = Field(..., description="Resolved target location.")
     country_code: str = Field(
         ...,
-        description="Resolved lowercase 2-letter Adzuna country code.",
+        description="Resolved lowercase 2-letter ISO country code.",
     )
     seniority: Optional[str] = Field(
         default=None,
@@ -99,7 +99,7 @@ class ClarificationResolution(BaseModel):
 
 
 class SearchPlan(BaseModel):
-    """Structured query plan used to fetch job postings from Adzuna."""
+    """Structured query plan used to fetch job postings from the jobs API."""
 
     title_variants: list[str] = Field(
         ...,
@@ -109,11 +109,11 @@ class SearchPlan(BaseModel):
     )
     location_query: str = Field(
         ...,
-        description="Location string passed to Adzuna's `where` query parameter.",
+        description="Location string passed to the jobs API location parameter.",
     )
     country_code: str = Field(
         ...,
-        description="Lowercase 2-letter Adzuna country path segment.",
+        description="Lowercase 2-letter ISO country code for the search.",
     )
     max_days_old: int = Field(
         default=30,
@@ -130,7 +130,7 @@ class SearchPlan(BaseModel):
 class PostingSkills(BaseModel):
     """Canonical technical/domain skills extracted from a single job posting."""
 
-    posting_id: str = Field(..., description="Unique posting identifier from Adzuna.")
+    posting_id: str = Field(..., description="Unique normalized posting identifier.")
     skills: list[str] = Field(
         default_factory=list,
         description="List of distinct skill names grounded in this posting's text.",
