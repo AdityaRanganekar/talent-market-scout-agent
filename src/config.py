@@ -10,15 +10,15 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ---------------------------------------------------------------------------
-# Pipeline & Adzuna API constants
+# Pipeline & Jobs API constants
 # ---------------------------------------------------------------------------
 MIN_POSTINGS: int = 15
 MAX_RETRIES: int = 2
 BATCH_SIZE: int = 35
 MAX_CONCURRENCY: int = 3
 DESCRIPTION_SNIPPET_CHARS: int = 600
-ADZUNA_TIMEOUT_SECONDS: float = 10.0
-ADZUNA_RESULTS_PER_PAGE: int = 50
+JOBS_API_TIMEOUT_SECONDS: float = 10.0
+JOBS_API_RESULTS_PER_PAGE: int = 50
 
 # ---------------------------------------------------------------------------
 # Currency & static FX constants
@@ -76,11 +76,11 @@ def get_google_api_key(*, required: bool = False) -> str:
     return _read_env("GOOGLE_API_KEY", required=required)
 
 
-def get_adzuna_app_id(*, required: bool = False) -> str:
-    """Return the configured Adzuna App ID (empty string if unset unless required=True)."""
-    return _read_env("ADZUNA_APP_ID", required=required)
+def get_jobdatalake_api_key(*, required: bool = False) -> str:
+    """Return the configured JobDataLake API key (empty string if unset unless required=True)."""
+    return _read_env("JOBDATALAKE_API_KEY", required=required)
 
 
-def get_adzuna_api_key(*, required: bool = False) -> str:
-    """Return the configured Adzuna API key (empty string if unset unless required=True)."""
-    return _read_env("ADZUNA_API_KEY", required=required)
+def get_rapidapi_key(*, required: bool = False) -> str:
+    """Return the configured RapidAPI JSearch key (empty string if unset unless required=True)."""
+    return _read_env("RAPIDAPI_KEY", required=required)
