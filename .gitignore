@@ -31,7 +31,6 @@ frontend/dist/
 
 # Compliance & local workspace files
 *.pdf
-_local_notes/
 .agents/
 
 # OS / editor clutter
