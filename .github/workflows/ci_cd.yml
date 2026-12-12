@@ -1,0 +1,74 @@
+name: CI/CD — Test, Build & Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'samples/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  backend-test:
+    name: Backend Offline Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run offline pytest suite
+        run: env -u GOOGLE_API_KEY -u JOBDATALAKE_API_KEY -u RAPIDAPI_KEY pytest -v --tb=short
+
+  frontend-build:
+    name: Frontend TypeScript & Vite Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check and build production bundle
+        run: npm run build
+
+  deploy-render:
+    name: Trigger Render Production Deploy
+    needs: [backend-test, frontend-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "Notice: RENDER_DEPLOY_HOOK_URL secret not set; relying on Render Auto-Deploy."
+            exit 0
+          fi
+
+          echo "CI passed. Triggering Render deployment..."
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo ""
+          echo "Render deploy triggered successfully."

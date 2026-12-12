@@ -1,0 +1,52 @@
+{
+  "role": "Data Analyst",
+  "location": "Bangalore",
+  "currency": "INR",
+  "summary": "Analysis of 37 Data Analyst postings in Bangalore reveals strong demand led by Citigroup with 20 postings requiring SQL. Compensation was completely undisclosed across all fetched postings, while technical skill requirements focus heavily on SQL, Power BI, and Python.",
+  "insights": [
+    {
+      "dimension": "Demand & Volume",
+      "finding": "A total of 37 postings were analyzed for Data Analyst in Bangalore, with Citigroup leading employer demand with 8 postings.",
+      "confidence": "High",
+      "posting_count": 37,
+      "evidence_note": "Based on 37 total postings with high confidence coverage."
+    },
+    {
+      "dimension": "Compensation",
+      "finding": "Compensation was undisclosed in all 37 fetched postings, providing no salary figures or bands.",
+      "confidence": "Low",
+      "posting_count": 0,
+      "evidence_note": "Disclosed count is 0 with 0.0% disclosure percentage."
+    },
+    {
+      "dimension": "Skills",
+      "finding": "SQL is the top required skill appearing in 20 postings (54.1%), followed by Power BI and Python at 11 postings (29.7%) each.",
+      "confidence": "High",
+      "posting_count": 37,
+      "evidence_note": "Skill metrics derived from 37 postings with high confidence coverage."
+    }
+  ],
+  "recommendations": {
+    "suggested_job_title": "Data Analyst",
+    "recommended_salary_band": "Undisclosed in fetched postings (insufficient compensation data)",
+    "top_skills_to_lead_with": [
+      "SQL",
+      "Power BI",
+      "Python"
+    ]
+  },
+  "hiring_outlook": {
+    "label": "Competitive",
+    "one_line_reason": "High demand led by major employers with strong technical skill requirements in SQL and Python against completely undisclosed market salaries."
+  },
+  "run_notes": {
+    "questions_asked": [],
+    "answers_given": null,
+    "postings_analyzed": 37,
+    "retries_used": 0,
+    "assumptions": [
+      "Fetch pass (retry=0): fetched 44 postings via [jobdatalake]; 37 unique after removing 7 duplicate(s).",
+      "No salary data disclosed in fetched postings"
+    ]
+  }
+}
