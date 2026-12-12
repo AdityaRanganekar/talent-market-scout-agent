@@ -130,7 +130,7 @@ export function RequestForm({
             placeholder="web_user"
             className="tms-input w-full rounded-lg px-3 py-2 text-sm font-mono tabular-nums disabled:opacity-60"
           />
-          <p className="text-xs text-[var(--ink-muted)]">Remembers currency across runs</p>
+          <p className="text-xs text-[var(--ink-muted)]">Remembers currency &amp; recent markets</p>
         </div>
 
         <div className="space-y-1.5">

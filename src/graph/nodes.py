@@ -37,6 +37,22 @@ _SENIORITY_PATTERN = re.compile(
     r"\b(?:senior|sr\.?|staff|principal|lead|junior|jr\.?|mid[-\s]?level|mid|entry[-\s]?level|entry|i{1,3})\b",
     re.IGNORECASE,
 )
+_NON_SPECIFIC_LOCATIONS = frozenset(
+    {"", "any", "unknown", "n/a", "na", "unspecified", "none", "not specified"}
+)
+_LOCATION_QUESTION_HINTS = (
+    "location",
+    "city",
+    "cities",
+    "market",
+    "where",
+    "region",
+    "country",
+    "area",
+    "hub",
+    "state",
+)
+_RECENT_LOCATIONS_CAP = 3
 
 
 def _normalize_country_code(code: Optional[str], fallback: str = "us") -> str:
@@ -57,8 +73,77 @@ def _merge_notes(existing: Optional[list[str]], *additions: str) -> list[str]:
     return merged
 
 
+def _get_user_prefs(store: Optional[BaseStore], user_id: str) -> dict[str, Any]:
+    """Read the user's persisted preference dict from LangGraph Store safely."""
+    if store is None or not user_id:
+        return {}
+    item = store.get(("user_preferences", user_id), "defaults")
+    if item is not None and isinstance(item.value, dict):
+        return dict(item.value)
+    return {}
+
+
+def _save_user_prefs(
+    store: Optional[BaseStore],
+    user_id: str,
+    **updates: Any,
+) -> dict[str, Any]:
+    """Merge updates into existing user preferences without clobbering sibling keys."""
+    merged = _get_user_prefs(store, user_id)
+    merged.update(updates)
+    if store is not None and user_id:
+        store.put(("user_preferences", user_id), "defaults", merged)
+    return merged
+
+
+def _extract_recent_locations(prefs: dict[str, Any]) -> list[dict[str, str]]:
+    """Sanitize persisted recent_locations into a bounded list of {location, country_code}."""
+    raw_list = prefs.get("recent_locations")
+    if not isinstance(raw_list, list):
+        return []
+    cleaned: list[dict[str, str]] = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+        loc = str(item.get("location") or "").strip()
+        cc = _normalize_country_code(str(item.get("country_code") or ""), "")
+        if loc and loc.lower() not in _NON_SPECIFIC_LOCATIONS:
+            cleaned.append({"location": loc, "country_code": cc})
+    return cleaned[:_RECENT_LOCATIONS_CAP]
+
+
+def _record_recent_location(
+    store: Optional[BaseStore],
+    user_id: str,
+    location: str,
+    country_code: str,
+) -> list[dict[str, str]]:
+    """Prepend a resolved target market to MRU history (deduped, max 3) merge-safely."""
+    cleaned_user = (user_id or "").strip()
+    existing = _extract_recent_locations(_get_user_prefs(store, cleaned_user))
+    if store is None or not cleaned_user:
+        return existing
+
+    cleaned_loc = (location or "").strip()
+    if cleaned_loc.lower() in _NON_SPECIFIC_LOCATIONS:
+        return existing
+
+    cleaned_cc = _normalize_country_code(country_code, "")
+    dedup_key = (cleaned_loc.lower(), cleaned_cc)
+    entry = {"location": cleaned_loc, "country_code": cleaned_cc}
+
+    remaining = [
+        item
+        for item in existing
+        if (item["location"].lower(), item["country_code"]) != dedup_key
+    ]
+    updated = [entry, *remaining][:_RECENT_LOCATIONS_CAP]
+    _save_user_prefs(store, cleaned_user, recent_locations=updated)
+    return updated
+
+
 def intake_node(state: ScoutState, *, store: BaseStore) -> dict[str, Any]:
-    """Extract initial parameters and resolve currency via explicit input or Store."""
+    """Extract initial parameters and load currency + recent_locations from Store."""
     raw_request = state["raw_request"]
     extractor = get_structured_llm(IntakeExtraction)
     extracted: IntakeExtraction = extractor.invoke(
@@ -76,7 +161,8 @@ def intake_node(state: ScoutState, *, store: BaseStore) -> dict[str, Any]:
 
     country_code = _normalize_country_code(extracted.country_code, "us")
     user_id = (state.get("user_id") or "default_user").strip() or "default_user"
-    namespace = ("user_preferences", user_id)
+    prefs = _get_user_prefs(store, user_id)
+    recent_locations = _extract_recent_locations(prefs)
 
     explicit = (
         state.get("explicit_currency") or extracted.explicit_currency or ""
@@ -85,16 +171,12 @@ def intake_node(state: ScoutState, *, store: BaseStore) -> dict[str, Any]:
     notes: list[str] = []
     if explicit:
         currency = explicit
-        store.put(namespace, "defaults", {"currency": currency})
+        _save_user_prefs(store, user_id, currency=currency)
         notes = _merge_notes(notes, f"Saved preferred currency ({currency}) to LangGraph Store")
     else:
-        stored_pref = store.get(namespace, "defaults")
-        if (
-            stored_pref is not None
-            and isinstance(stored_pref.value, dict)
-            and stored_pref.value.get("currency")
-        ):
-            currency = str(stored_pref.value["currency"]).strip().upper()
+        stored_currency = prefs.get("currency")
+        if stored_currency and str(stored_currency).strip():
+            currency = str(stored_currency).strip().upper()
             notes = _merge_notes(
                 notes, f"Loaded preferred currency ({currency}) from LangGraph Store"
             )
@@ -110,6 +192,7 @@ def intake_node(state: ScoutState, *, store: BaseStore) -> dict[str, Any]:
         "work_mode": extracted.work_mode,
         "explicit_currency": explicit,
         "currency": currency,
+        "recent_locations": recent_locations,
         "clarifying_questions": [],
         "clarification_answers": None,
         "ambiguity_reason": None,
@@ -124,8 +207,18 @@ def intake_node(state: ScoutState, *, store: BaseStore) -> dict[str, Any]:
 
 
 def assess_clarity_node(state: ScoutState) -> dict[str, Any]:
-    """Assess whether role and location are specific enough to run a market search."""
+    """Assess whether role and location are specific enough, surfacing recent hubs as hints."""
     assessor = get_structured_llm(ClarityAssessment)
+    recent_locations = state.get("recent_locations") or []
+    recent_labels = list(
+        dict.fromkeys(
+            str(item.get("location") or "").strip()
+            for item in recent_locations
+            if isinstance(item, dict) and str(item.get("location") or "").strip()
+        )
+    )
+    labels_str = ", ".join(recent_labels)
+
     prompt = (
         f"Original request: {state.get('raw_request', '')}\n"
         f"Extracted role: {state.get('role', '')}\n"
@@ -134,6 +227,9 @@ def assess_clarity_node(state: ScoutState) -> dict[str, Any]:
         f"Seniority: {state.get('seniority')}\n"
         f"Work mode: {state.get('work_mode')}"
     )
+    if labels_str:
+        prompt += f"\nUser's recently searched markets: {labels_str}"
+
     assessment: ClarityAssessment = assessor.invoke(
         [
             SystemMessage(
@@ -143,14 +239,40 @@ def assess_clarity_node(state: ScoutState) -> dict[str, Any]:
                     "- Specific role + specific city, metro, or clear country target "
                     "(e.g., 'Data Analyst, Bangalore', 'Backend Engineer in Austin, TX') -> is_clear=True, questions=[].\n"
                     "- Broad generic role (e.g., 'Engineer', 'Developer', 'Manager') OR "
-                    "broad state/region without a city (e.g., 'Texas', 'California') -> "
+                    "broad state/region without a city (e.g., 'Texas', 'California') OR "
+                    "missing/unspecified location (e.g., 'Product Manager') -> "
                     "is_clear=False with 1 to 3 concise, targeted clarifying questions.\n"
+                    "- NEVER use recently searched markets to auto-fill a missing location or mark "
+                    "an omitted-location request as is_clear=True; missing location MUST still trigger clarification.\n"
+                    "- When is_clear=False and recently searched markets are provided, include them as "
+                    "inline suggestions in your location question (e.g., 'Which city or market should we target? "
+                    "(Recently searched: Bangalore, Austin, Texas)').\n"
                     "- Use lowercase 2-letter ISO country codes ('gb' for UK)."
                 )
             ),
             HumanMessage(content=prompt),
         ]
     )
+
+    questions = list(assessment.questions)
+    notes = list(state.get("run_notes") or [])
+
+    if not assessment.is_clear and recent_labels:
+        already_mentions = any(
+            lbl.lower() in q.lower() for q in questions for lbl in recent_labels
+        )
+        if not already_mentions:
+            for idx, q in enumerate(questions):
+                q_lower = q.lower()
+                if any(hint in q_lower for hint in _LOCATION_QUESTION_HINTS):
+                    questions[idx] = f"{q.rstrip()} (Recently searched: {labels_str})"
+                    already_mentions = True
+                    break
+        if already_mentions:
+            notes = _merge_notes(
+                notes,
+                f"Surfaced recent locations ({labels_str}) from LangGraph Store as clarification hints",
+            )
 
     country_code = _normalize_country_code(
         assessment.country_code, state.get("country_code", "us")
@@ -163,7 +285,8 @@ def assess_clarity_node(state: ScoutState) -> dict[str, Any]:
         "seniority": assessment.seniority,
         "work_mode": assessment.work_mode,
         "ambiguity_reason": assessment.ambiguity_reason,
-        "clarifying_questions": assessment.questions,
+        "clarifying_questions": questions,
+        "run_notes": notes,
     }
 
 
@@ -236,8 +359,12 @@ def clarify_node(state: ScoutState) -> dict[str, Any]:
     }
 
 
-def plan_search_node(state: ScoutState) -> dict[str, Any]:
-    """Generate a structured SearchPlan (1-3 title variants, location, window, target)."""
+def plan_search_node(
+    state: ScoutState,
+    *,
+    store: Optional[BaseStore] = None,
+) -> dict[str, Any]:
+    """Generate a structured SearchPlan and persist the resolved market into Store."""
     planner = get_structured_llm(SearchPlan)
     plan: SearchPlan = planner.invoke(
         [
@@ -265,10 +392,24 @@ def plan_search_node(state: ScoutState) -> dict[str, Any]:
     plan_dict["country_code"] = _normalize_country_code(
         plan_dict.get("country_code"), state.get("country_code", "us")
     )
-    return {"search_plan": plan_dict}
+    resolved_location = (
+        str(state.get("location") or "").strip()
+        or str(plan_dict.get("location_query") or "").strip()
+    )
+    recent_locations = _record_recent_location(
+        store,
+        str(state.get("user_id") or ""),
+        resolved_location,
+        plan_dict["country_code"],
+    )
+    return {"search_plan": plan_dict, "recent_locations": recent_locations}
 
 
-def review_plan_node(state: ScoutState) -> dict[str, Any]:
+def review_plan_node(
+    state: ScoutState,
+    *,
+    store: Optional[BaseStore] = None,
+) -> dict[str, Any]:
     """Pause via HITL interrupt() for optional search plan approval or edits."""
     current_plan = dict(state.get("search_plan") or {})
     decision = interrupt(
@@ -340,6 +481,19 @@ def review_plan_node(state: ScoutState) -> dict[str, Any]:
         if not has_locked_currency:
             update["currency"] = COUNTRY_CURRENCY_MAP.get(
                 validated["country_code"], state.get("currency", "USD")
+            )
+    if "location_query" in edits or "country_code" in edits:
+        resolved_loc = (
+            validated["location_query"].strip()
+            if "location_query" in edits
+            else str(state.get("location") or validated.get("location_query") or "").strip()
+        )
+        if resolved_loc:
+            update["recent_locations"] = _record_recent_location(
+                store,
+                str(state.get("user_id") or ""),
+                resolved_loc,
+                validated["country_code"],
             )
 
     return update

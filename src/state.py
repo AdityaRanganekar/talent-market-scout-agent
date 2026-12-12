@@ -27,6 +27,7 @@ class ScoutState(TypedDict, total=False):
     work_mode: Optional[str]  # Optional work mode filter (e.g., "Remote", "Hybrid")
     currency: str  # Resolved 3-letter reporting currency code (e.g., "USD", "INR")
     explicit_currency: Optional[str]  # User-requested currency override, if stated
+    recent_locations: list[dict[str, str]]  # MRU list (<= 3) of prior markets from Store
 
     # 2. HITL Controls
     is_clear: bool  # True when intake extracted enough signal to build a search plan
